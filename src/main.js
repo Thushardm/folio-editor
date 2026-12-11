@@ -1,5 +1,6 @@
 import { LocalFsProvider, loadPersistedHandle } from './storage/LocalFsProvider.js';
 import { OpfsProvider } from './storage/OpfsProvider.js';
+import { htmlToMarkdown, markdownToHtml } from './editor/markdownSerializer.js';
 
 const state = {
   provider: null,
@@ -38,6 +39,14 @@ const el = {
   versionPreviewContent: document.getElementById('versionPreviewContent'),
   btnRestoreVersion: document.getElementById('btnRestoreVersion')
 };
+
+function serializeForPath(relPath, html) {
+  return relPath.endsWith('.md') ? htmlToMarkdown(html) : html;
+}
+
+function deserializeForPath(relPath, rawContent) {
+  return relPath.endsWith('.md') ? markdownToHtml(rawContent) : rawContent;
+}
 
 async function init() {
   // 1. Start in OPFS fallback immediately so the UI is interactive right away
@@ -184,17 +193,18 @@ async function createNewDoc(parentPath = state.targetFolder) {
   const title = prompt(`New document title inside /${parentPath || ''}:`);
   if (!title || !title.trim()) return;
   const cleanTitle = title.trim();
-  const fileName = `${cleanTitle.replace(/[\\/]/g, '-')}.html`;
+  const fileName = `${cleanTitle.replace(/[\\/]/g, '-')}.md`;
   const fullPath = parentPath ? `${parentPath}/${fileName}` : fileName;
-  const initialContent = `<p>Start writing <b>${cleanTitle}</b>...</p>`;
+  const initialHtml = `<p>Start writing <b>${cleanTitle}</b>...</p>`;
+  const diskContent = serializeForPath(fullPath, initialHtml);
 
-  await state.provider.writeDoc(fullPath, initialContent);
+  await state.provider.writeDoc(fullPath, diskContent);
   await state.provider.saveVersion(fullPath, {
     id: `v_${Date.now()}`,
     label: 'Initial version',
     timestamp: Date.now(),
     wordCount: 3,
-    content: initialContent
+    content: initialHtml
   });
 
   await refreshTree();
@@ -217,7 +227,7 @@ async function deleteItem(relPath) {
 }
 
 async function openDocument(relPath) {
-  const content = await state.provider.readDoc(relPath);
+  const rawContent = await state.provider.readDoc(relPath);
   state.activeDocPath = relPath;
 
   // Set target folder to this document's parent folder
@@ -229,7 +239,7 @@ async function openDocument(relPath) {
   el.emptyState.classList.add('hidden');
   el.editorSheet.classList.remove('hidden');
   el.docTitleInput.value = fileName.replace(/\.(html|md|txt)$/i, '');
-  el.editorBody.innerHTML = content;
+  el.editorBody.innerHTML = deserializeForPath(relPath, rawContent);
   el.breadcrumbs.textContent = `${state.provider.rootName} / ${relPath}`;
   el.activeDocPath.textContent = relPath;
   el.docMeta.textContent = `Stored in ${state.provider.label} · Path: /${relPath}`;
@@ -244,7 +254,8 @@ function scheduleSave() {
   el.saveStatus.textContent = 'Saving...';
   clearTimeout(state.saveTimer);
   state.saveTimer = setTimeout(async () => {
-    await state.provider.writeDoc(state.activeDocPath, el.editorBody.innerHTML);
+    const diskContent = serializeForPath(state.activeDocPath, el.editorBody.innerHTML);
+    await state.provider.writeDoc(state.activeDocPath, diskContent);
     el.saveStatus.textContent = 'Saved';
   }, 400);
 }
@@ -254,8 +265,8 @@ async function createVersionCheckpoint(customLabel) {
   const label = customLabel || prompt('Version checkpoint label:', `Checkpoint ${state.versions.length + 1}`);
   if (!label) return;
 
-  const content = el.editorBody.innerHTML;
-  await state.provider.writeDoc(state.activeDocPath, content);
+  const htmlContent = el.editorBody.innerHTML;
+  await state.provider.writeDoc(state.activeDocPath, serializeForPath(state.activeDocPath, htmlContent));
   const words = el.editorBody.innerText.trim().split(/\s+/).filter(Boolean).length;
 
   await state.provider.saveVersion(state.activeDocPath, {
@@ -263,7 +274,7 @@ async function createVersionCheckpoint(customLabel) {
     label,
     timestamp: Date.now(),
     wordCount: words,
-    content
+    content: htmlContent
   });
 
   el.saveStatus.textContent = 'Version saved';
@@ -355,14 +366,18 @@ el.btnRestoreVersion.onclick = async () => {
   if (!state.selectedVersion || !state.activeDocPath) return;
   await createVersionCheckpoint('Auto-backup before restore');
   el.editorBody.innerHTML = state.selectedVersion.content;
-  await state.provider.writeDoc(state.activeDocPath, state.selectedVersion.content);
+  await state.provider.writeDoc(
+    state.activeDocPath,
+    serializeForPath(state.activeDocPath, state.selectedVersion.content)
+  );
   updateCounts();
   el.saveStatus.textContent = 'Restored';
 };
 
 document.getElementById('btnExportMd').onclick = () => {
   if (!state.activeDocPath) return;
-  const blob = new Blob([`# ${el.docTitleInput.value}\n\n${el.editorBody.innerText}`], { type: 'text/markdown' });
+  const md = htmlToMarkdown(el.editorBody.innerHTML);
+  const blob = new Blob([md], { type: 'text/markdown' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = `${el.docTitleInput.value || 'document'}.md`;
@@ -374,12 +389,18 @@ el.editorBody.addEventListener('input', () => {
   scheduleSave();
 });
 
+el.editorBody.addEventListener('change', () => {
+  scheduleSave();
+});
+
 el.docTitleInput.addEventListener('change', async () => {
   if (!state.activeDocPath) return;
   const newTitle = el.docTitleInput.value.trim().replace(/[\\/]/g, '-');
   if (!newTitle) return;
+  const extMatch = state.activeDocPath.match(/\.(md|html|txt)$/i);
+  const ext = extMatch ? extMatch[0] : '.md';
   const parts = state.activeDocPath.split('/');
-  parts[parts.length - 1] = `${newTitle}.html`;
+  parts[parts.length - 1] = `${newTitle}${ext}`;
   const newPath = parts.join('/');
   if (newPath !== state.activeDocPath) {
     await state.provider.renameEntry(state.activeDocPath, newPath);
