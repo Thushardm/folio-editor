@@ -15,6 +15,10 @@ export class StorageProvider {
   async renameEntry(oldPath, newPath) { throw new Error('Not implemented'); }
   async deleteEntry(relPath) { throw new Error('Not implemented'); }
 
+  // Binary asset helpers (stored in .folio/assets/)
+  async writeAsset(relPath, blob) { throw new Error('Not implemented'); }
+  async readAssetUrl(relPath) { throw new Error('Not implemented'); }
+
   // Versioning stored in .folio/history/<docKey>/
   async listVersions(docKey) { throw new Error('Not implemented'); }
   async saveVersion(docKey, snapshot) { throw new Error('Not implemented'); }

@@ -33,6 +33,27 @@ const SLASH_COMMANDS = [
       )
   },
   {
+    id: 'callout',
+    label: 'Callout Box',
+    desc: 'Highlighted note or tip block',
+    keywords: ['callout', 'note', 'tip', 'info', 'box', 'alert'],
+    execute: (editorEl, helpers) => helpers?.insertCalloutBlock?.()
+  },
+  {
+    id: 'table',
+    label: 'Table',
+    desc: 'Insert a Quip-style extendable table',
+    keywords: ['table', 'grid', 'columns', 'rows'],
+    execute: (_editorEl, helpers) => helpers?.insertTableBlock?.()
+  },
+  {
+    id: 'image',
+    label: 'Insert Local Image',
+    desc: 'Embed an image into .folio/assets/',
+    keywords: ['image', 'img', 'photo', 'picture', 'asset'],
+    execute: (_editorEl, helpers) => helpers?.triggerImagePicker?.()
+  },
+  {
     id: 'bullet',
     label: 'Bulleted List',
     desc: 'Simple unordered list',
@@ -49,7 +70,7 @@ const SLASH_COMMANDS = [
   {
     id: 'quote',
     label: 'Quote Block',
-    desc: 'Highlight a citation or callout quote',
+    desc: 'Highlight a citation or quote',
     keywords: ['quote', 'blockquote', 'cite'],
     execute: () => document.execCommand('formatBlock', false, 'BLOCKQUOTE')
   },
@@ -61,18 +82,6 @@ const SLASH_COMMANDS = [
     execute: () => document.execCommand('formatBlock', false, 'PRE')
   },
   {
-    id: 'table',
-    label: '2×3 Table',
-    desc: 'Insert a basic editable table',
-    keywords: ['table', 'grid', 'columns', 'rows'],
-    execute: () =>
-      document.execCommand(
-        'insertHTML',
-        false,
-        '<table class="folio-table"><thead><tr><th>Column 1</th><th>Column 2</th></tr></thead><tbody><tr><td>Cell 1</td><td>Cell 2</td></tr><tr><td>Cell 3</td><td>Cell 4</td></tr></tbody></table><p><br></p>'
-      )
-  },
-  {
     id: 'divider',
     label: 'Divider Line',
     desc: 'Visual horizontal separator',
@@ -81,7 +90,7 @@ const SLASH_COMMANDS = [
   }
 ];
 
-export function initSlashCommands(editorEl, onCommandExecuted) {
+export function initSlashCommands(editorEl, onCommandExecuted, helpers = {}) {
   const menu = document.createElement('div');
   menu.className = 'slash-menu hidden';
   menu.setAttribute('role', 'listbox');
@@ -90,7 +99,7 @@ export function initSlashCommands(editorEl, onCommandExecuted) {
   let isOpen = false;
   let selectedIndex = 0;
   let filtered = [...SLASH_COMMANDS];
-  let slashRange = null; // Stores Range from '/' up to current caret
+  let slashRange = null;
 
   function closeMenu() {
     isOpen = false;
@@ -116,7 +125,7 @@ export function initSlashCommands(editorEl, onCommandExecuted) {
         <div class="slash-item-desc">${cmd.desc}</div>
       `;
       item.onmousedown = (e) => {
-        e.preventDefault(); // Keep editor focus intact
+        e.preventDefault();
         applyCommand(cmd);
       };
       menu.appendChild(item);
@@ -139,12 +148,11 @@ export function initSlashCommands(editorEl, onCommandExecuted) {
       const sel = window.getSelection();
       sel.removeAllRanges();
       sel.addRange(slashRange);
-      // Delete the typed "/query" trigger text
       slashRange.deleteContents();
     }
     closeMenu();
     editorEl.focus();
-    cmd.execute();
+    cmd.execute(editorEl, helpers);
     if (onCommandExecuted) onCommandExecuted();
   }
 
@@ -163,7 +171,6 @@ export function initSlashCommands(editorEl, onCommandExecuted) {
     }
 
     const textBeforeCaret = node.textContent.slice(0, range.startOffset);
-    // Match '/' either at start of text node or preceded by whitespace
     const match = textBeforeCaret.match(/(?:^|\s)\/([a-zA-Z0-9-]*)$/);
 
     if (!match) {

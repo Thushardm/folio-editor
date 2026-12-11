@@ -37,6 +37,7 @@ export class LocalFsProvider extends StorageProvider {
   constructor(rootHandle) {
     super();
     this.rootHandle = rootHandle;
+    this._assetUrlCache = new Map();
   }
 
   get id() { return 'local-fs'; }
@@ -104,6 +105,31 @@ export class LocalFsProvider extends StorageProvider {
     await writable.close();
   }
 
+  async writeAsset(relPath, blob) {
+    const { dirParts, name } = this._splitPath(relPath);
+    const dir = await this._resolveDir(dirParts, true);
+    const fileHandle = await dir.getFileHandle(name, { create: true });
+    const writable = await fileHandle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+    const url = URL.createObjectURL(blob);
+    this._assetUrlCache.set(relPath, url);
+    return url;
+  }
+
+  async readAssetUrl(relPath) {
+    if (this._assetUrlCache.has(relPath)) {
+      return this._assetUrlCache.get(relPath);
+    }
+    const { dirParts, name } = this._splitPath(relPath);
+    const dir = await this._resolveDir(dirParts, false);
+    const fileHandle = await dir.getFileHandle(name);
+    const file = await fileHandle.getFile();
+    const url = URL.createObjectURL(file);
+    this._assetUrlCache.set(relPath, url);
+    return url;
+  }
+
   async createFolder(relPath) {
     const parts = relPath.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
     await this._resolveDir(parts, true);
@@ -116,7 +142,6 @@ export class LocalFsProvider extends StorageProvider {
   }
 
   async renameEntry(oldPath, newPath) {
-    // Copy content for files (recursive copy for folders) then remove old entry
     const content = await this.readDoc(oldPath);
     await this.writeDoc(newPath, content);
     await this.deleteEntry(oldPath);
