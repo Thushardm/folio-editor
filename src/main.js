@@ -1,6 +1,7 @@
 import { LocalFsProvider, loadPersistedHandle } from './storage/LocalFsProvider.js';
 import { OpfsProvider } from './storage/OpfsProvider.js';
 import { htmlToMarkdown, markdownToHtml } from './editor/markdownSerializer.js';
+import { initSlashCommands } from './editor/slashCommands.js';
 
 const state = {
   provider: null,
@@ -49,6 +50,12 @@ function deserializeForPath(relPath, rawContent) {
 }
 
 async function init() {
+  // Initialize Notion-style slash command menu on editor
+  initSlashCommands(el.editorBody, () => {
+    updateCounts();
+    scheduleSave();
+  });
+
   // 1. Start in OPFS fallback immediately so the UI is interactive right away
   const fallback = await OpfsProvider.create();
   await mountProvider(fallback);
@@ -195,7 +202,7 @@ async function createNewDoc(parentPath = state.targetFolder) {
   const cleanTitle = title.trim();
   const fileName = `${cleanTitle.replace(/[\\/]/g, '-')}.md`;
   const fullPath = parentPath ? `${parentPath}/${fileName}` : fileName;
-  const initialHtml = `<p>Start writing <b>${cleanTitle}</b>...</p>`;
+  const initialHtml = `<p>Start writing <b>${cleanTitle}</b>... (Type <code>/</code> for commands)</p>`;
   const diskContent = serializeForPath(fullPath, initialHtml);
 
   await state.provider.writeDoc(fullPath, diskContent);

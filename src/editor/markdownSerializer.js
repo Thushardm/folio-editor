@@ -17,14 +17,31 @@ export function htmlToMarkdown(html) {
     switch (tag) {
       case 'b':
       case 'strong':
-        return inner.trim() ? `**${inner}**` : '';
+        return inner.trim() ? '**' + inner + '**' : '';
       case 'i':
       case 'em':
-        return inner.trim() ? `*${inner}*` : ''; case 'u': return inner.trim() ? `<u>${inner}</u>` : '';
+        return inner.trim() ? '*' + inner + '*' : '';
+      case 'u':
+        return inner.trim() ? '<u>' + inner + '</u>' : '';
       case 's':
       case 'strike':
       case 'del':
-        return inner.trim() ? `~~${inner}~~` : ''; case 'code': return inner ? `\`${inner}\`` : ''; case 'a': return `[${inner}](${node.getAttribute('href') \vert{}\vert{} ''})`; case 'br': return '\n'; default: return inner; } }  function serializeBlock(node) { if (node.nodeType === Node.TEXT_NODE) { const text = node.textContent.trim(); return text ? `${text}\n\n` : '';
+        return inner.trim() ? '~~' + inner + '~~' : '';
+      case 'code':
+        return inner ? '`' + inner + '`' : '';
+      case 'a':
+        return '[' + inner + '](' + (node.getAttribute('href') || '') + ')';
+      case 'br':
+        return '\n';
+      default:
+        return inner;
+    }
+  }
+
+  function serializeBlock(node) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.textContent.trim();
+      return text ? text + '\n\n' : '';
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return '';
 
@@ -38,44 +55,57 @@ export function htmlToMarkdown(html) {
         .map(serializeInline)
         .join('')
         .trim();
-      return `- [${checked}]${text}\n`;
+      return '- [' + checked + '] ' + text + '\n';
     }
 
     switch (tag) {
       case 'h1':
-        return `# ${serializeInline(node).trim()}\n\n`; case 'h2': return `## ${serializeInline(node).trim()}\n\n`;
+        return '# ' + serializeInline(node).trim() + '\n\n';
+      case 'h2':
+        return '## ' + serializeInline(node).trim() + '\n\n';
       case 'h3':
-        return `### ${serializeInline(node).trim()}\n\n`;
+        return '### ' + serializeInline(node).trim() + '\n\n';
       case 'blockquote': {
         const lines = serializeInline(node).trim().split('\n');
-        return lines.map((line) => `> ${line}`).join('\n') + '\n\n';
+        return lines.map((line) => '> ' + line).join('\n') + '\n\n';
       }
       case 'pre': {
         const codeText = node.textContent.replace(/\n$/, '');
-        return `\`\`\`\n${codeText}\n\`\`\`\n\n`;
+        return '```\n' + codeText + '\n```\n\n';
       }
       case 'ul': {
         const items = Array.from(node.children)
           .filter((li) => li.tagName.toLowerCase() === 'li')
-          .map((li) => `- ${serializeInline(li).trim()}`) .join('\n'); return `${items}\n\n`;
+          .map((li) => '- ' + serializeInline(li).trim())
+          .join('\n');
+        return items + '\n\n';
       }
       case 'ol': {
         const items = Array.from(node.children)
           .filter((li) => li.tagName.toLowerCase() === 'li')
-          .map((li, idx) => `${idx + 1}.${serializeInline(li).trim()}`)
+          .map((li, idx) => (idx + 1) + '. ' + serializeInline(li).trim())
           .join('\n');
-        return `${items}\n\n`; } case 'hr': return `---\n\n`; case 'p': case 'div': { const content = serializeInline(node).trim(); return content ? `${content}\n\n` : '';
+        return items + '\n\n';
+      }
+      case 'hr':
+        return '---\n\n';
+      case 'p':
+      case 'div': {
+        const content = serializeInline(node).trim();
+        return content ? content + '\n\n' : '';
       }
       default:
         return serializeInline(node);
     }
   }
 
-  return Array.from(container.childNodes)
-    .map(serializeBlock)
-    .join('')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim() + '\n';
+  return (
+    Array.from(container.childNodes)
+      .map(serializeBlock)
+      .join('')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim() + '\n'
+  );
 }
 
 /**
@@ -91,7 +121,6 @@ export function markdownToHtml(md) {
       .replace(/>/g, '&gt;');
 
   const formatInline = (raw) => {
-    // Preserve intentional <u>...</u> tags while escaping other raw HTML
     let s = raw.replace(/<u>(.*?)<\/u>/gi, '%%U_OPEN%%$1%%U_CLOSE%%');
     s = escapeHtml(s);
     s = s
@@ -119,8 +148,8 @@ export function markdownToHtml(md) {
         codeLines.push(escapeHtml(lines[i]));
         i++;
       }
-      i++; // skip closing ```
-      out.push(`<pre>${codeLines.join('\n')}</pre>`);
+      i++; // skip closing fence
+      out.push('<pre>' + codeLines.join('\n') + '</pre>');
       continue;
     }
 
@@ -132,17 +161,17 @@ export function markdownToHtml(md) {
 
     // Headings
     if (line.startsWith('### ')) {
-      out.push(`<h3>${formatInline(line.slice(4))}</h3>`);
+      out.push('<h3>' + formatInline(line.slice(4)) + '</h3>');
       i++;
       continue;
     }
     if (line.startsWith('## ')) {
-      out.push(`<h2>${formatInline(line.slice(3))}</h2>`);
+      out.push('<h2>' + formatInline(line.slice(3)) + '</h2>');
       i++;
       continue;
     }
     if (line.startsWith('# ')) {
-      out.push(`<h1>${formatInline(line.slice(2))}</h1>`);
+      out.push('<h1>' + formatInline(line.slice(2)) + '</h1>');
       i++;
       continue;
     }
@@ -161,7 +190,7 @@ export function markdownToHtml(md) {
         quoteLines.push(formatInline(lines[i].slice(2)));
         i++;
       }
-      out.push(`<blockquote>${quoteLines.join('<br>')}</blockquote>`);
+      out.push('<blockquote>' + quoteLines.join('<br>') + '</blockquote>');
       continue;
     }
 
@@ -170,7 +199,7 @@ export function markdownToHtml(md) {
       while (i < lines.length && /^- \[[ xX]\] /.test(lines[i])) {
         const checked = lines[i][3].toLowerCase() === 'x' ? ' checked' : '';
         const text = formatInline(lines[i].slice(6));
-        out.push(`<div class="checklist-item"><input type="checkbox"${checked} /> <span>${text}</span></div>`);
+        out.push('<div class="checklist-item"><input type="checkbox"' + checked + ' /> <span>' + text + '</span></div>');
         i++;
       }
       continue;
@@ -180,10 +209,10 @@ export function markdownToHtml(md) {
     if (/^[-*] /.test(line)) {
       const items = [];
       while (i < lines.length && /^[-*] /.test(lines[i]) && !/^- \[[ xX]\] /.test(lines[i])) {
-        items.push(`<li>${formatInline(lines[i].slice(2))}</li>`);
+        items.push('<li>' + formatInline(lines[i].slice(2)) + '</li>');
         i++;
       }
-      out.push(`<ul>${items.join('')}</ul>`);
+      out.push('<ul>' + items.join('') + '</ul>');
       continue;
     }
 
@@ -191,15 +220,15 @@ export function markdownToHtml(md) {
     if (/^\d+\. /.test(line)) {
       const items = [];
       while (i < lines.length && /^\d+\. /.test(lines[i])) {
-        items.push(`<li>${formatInline(lines[i].replace(/^\d+\. /, ''))}</li>`);
+        items.push('<li>' + formatInline(lines[i].replace(/^\d+\. /, '')) + '</li>');
         i++;
       }
-      out.push(`<ol>${items.join('')}</ol>`);
+      out.push('<ol>' + items.join('') + '</ol>');
       continue;
     }
 
     // Standard paragraph
-    out.push(`<p>${formatInline(line)}</p>`);
+    out.push('<p>' + formatInline(line) + '</p>');
     i++;
   }
 
